@@ -39,6 +39,14 @@ export type EntryStatus =
 
 export type MarketRegime = 'BULL_MARKET' | 'CAUTION_MARKET' | 'BEAR_MARKET';
 
+/**
+ * Where the served data came from:
+ * - live: PostgreSQL screener_signals
+ * - file: screener/data/latest_signals.json (offline / no-DB mode)
+ * - mock: compiled demo fixture (NOT real market data)
+ */
+export type DataSource = 'live' | 'file' | 'mock';
+
 /** Matches the `scan_jobs` table */
 export interface ScanJob {
   id: number;
@@ -218,6 +226,13 @@ export type ApiResponse<T> =
 export interface ScreenerListData {
   scan_date: string;
   market_regime?: MarketRegime | string | null;
+  /** Provenance of the returned rows — clients must surface 'mock' loudly. */
+  data_source: DataSource;
+  /** Age of scan_date in whole days (UTC). */
+  scan_age_days: number;
+  /** True when scan_age_days > stale_after_days. */
+  is_stale: boolean;
+  stale_after_days: number;
   total: number;
   page: number;
   limit: number;
@@ -237,4 +252,6 @@ export interface StockSummaryData {
   exchange: string | null;
   latest_signal: ScreenerSignal | null;
   latest_daily_bar: DailyBar | null;
+  /** 'live' from PostgreSQL, 'mock' when served from the demo fixture. */
+  data_source: DataSource;
 }

@@ -18,6 +18,8 @@ import fs from 'fs';
 import screenerRouter from './routes/screener';
 import stockRouter from './routes/stock';
 import notificationsRouter from './routes/notifications';
+import { query } from './db/pool';
+import { computeFreshness } from './utils/freshness';
 
 // Load .env from the project root (one directory up from backend/)
 dotenv.config({ path: '../.env' });
@@ -67,6 +69,51 @@ app.use(express.urlencoded({ extended: false }));
 // ---------------------------------------------------------------------------
 app.get('/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// ---------------------------------------------------------------------------
+// Deep Health Check — verifies DB reachability and scan-data freshness.
+// Returns 503 (degraded) when PostgreSQL cannot be reached.
+// ---------------------------------------------------------------------------
+app.get('/health/detail', async (_req: Request, res: Response) => {
+  const startedAt = Date.now();
+  let dbConnected = false;
+  let dbLatencyMs: number | null = null;
+  let dbError: string | null = null;
+  let latestScanDate: string | null = null;
+  let signalsOnLatestDate = 0;
+
+  try {
+    const result = await query<{ scan_date: string | null; signal_count: string }>(
+      `SELECT
+         to_char(MAX(scan_date), 'YYYY-MM-DD') AS scan_date,
+         (SELECT COUNT(*) FROM screener_signals s2
+           WHERE s2.scan_date = (SELECT MAX(scan_date) FROM screener_signals))::int AS signal_count
+       FROM screener_signals`,
+    );
+    dbConnected = true;
+    dbLatencyMs = Date.now() - startedAt;
+    latestScanDate = result.rows[0]?.scan_date ?? null;
+    signalsOnLatestDate = parseInt(result.rows[0]?.signal_count ?? '0', 10);
+  } catch (err) {
+    dbError = err instanceof Error ? err.message : String(err);
+  }
+
+  const freshness = latestScanDate ? computeFreshness(latestScanDate) : null;
+  const status = !dbConnected ? 'degraded' : freshness?.is_stale ? 'stale' : 'ok';
+
+  res.status(dbConnected ? 200 : 503).json({
+    status,
+    timestamp: new Date().toISOString(),
+    database: {
+      connected: dbConnected,
+      latency_ms: dbLatencyMs,
+      error: dbError,
+    },
+    latest_scan: freshness
+      ? { ...freshness, signals: signalsOnLatestDate }
+      : null,
+  });
 });
 
 // ---------------------------------------------------------------------------

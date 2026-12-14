@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { fetchScreenerLatest } from '../api/screenerApi.ts';
-import type { ScreenerSignal, ScreenerFilters } from '../types/index.ts';
+import type { ScreenerSignal, ScreenerFilters, DataSource } from '../types/index.ts';
 
 interface UseScreenerResult {
   signals: ScreenerSignal[];
@@ -15,6 +15,12 @@ interface UseScreenerResult {
   totalPages: number;
   scanDate: string;
   marketRegime: string | null;
+  /** Provenance of the rows currently on screen. */
+  dataSource: DataSource | null;
+  /** Age of scanDate in whole days, as computed by the backend. */
+  scanAgeDays: number;
+  isStale: boolean;
+  staleAfterDays: number;
   refetch: () => void;
 }
 
@@ -31,6 +37,10 @@ export function useScreenerData(filters: ScreenerFilters): UseScreenerResult {
   const [totalPages, setTotalPages] = useState(1);
   const [scanDate, setScanDate] = useState('');
   const [marketRegime, setMarketRegime] = useState<string | null>(null);
+  const [dataSource, setDataSource] = useState<DataSource | null>(null);
+  const [scanAgeDays, setScanAgeDays] = useState(0);
+  const [isStale, setIsStale] = useState(false);
+  const [staleAfterDays, setStaleAfterDays] = useState(9);
   const [fetchCount, setFetchCount] = useState(0);
 
   const refetch = useCallback(() => {
@@ -52,6 +62,10 @@ export function useScreenerData(filters: ScreenerFilters): UseScreenerResult {
           const cleanScanDate = data.scan_date ? (data.scan_date.includes('T') ? data.scan_date.split('T')[0] : data.scan_date) : '';
           setScanDate(cleanScanDate);
           setMarketRegime(data.market_regime ?? null);
+          setDataSource(data.data_source ?? null);
+          setScanAgeDays(Number(data.scan_age_days ?? 0));
+          setIsStale(Boolean(data.is_stale));
+          setStaleAfterDays(Number(data.stale_after_days ?? 9));
         }
       } catch (err) {
         if (!cancelled) {
@@ -83,5 +97,18 @@ export function useScreenerData(filters: ScreenerFilters): UseScreenerResult {
     fetchCount,
   ]);
 
-  return { signals, loading, error, total, totalPages, scanDate, marketRegime, refetch };
+  return {
+    signals,
+    loading,
+    error,
+    total,
+    totalPages,
+    scanDate,
+    marketRegime,
+    dataSource,
+    scanAgeDays,
+    isStale,
+    staleAfterDays,
+    refetch,
+  };
 }

@@ -153,10 +153,13 @@ CREATE TABLE IF NOT EXISTS screener_signals (
     stop_loss_price NUMERIC(12, 4) NOT NULL,      -- Breakout support / 30w SMA level
     diff_pct NUMERIC(8, 4) NOT NULL,              -- ((current_price - entry_price) / entry_price) * 100
     
-    -- Entry Status Badge
+    -- Entry Status Badge (6-tier actionable lifecycle statuses)
     entry_status VARCHAR(32) NOT NULL
         CONSTRAINT chk_screener_signals_entry_status CHECK (
-            entry_status IN ('IN_BUY_ZONE', 'EXTENDED', 'BELOW_ENTRY', 'STOPPED_OUT')
+            entry_status IN (
+                'IN_BUY_ZONE', 'EXTENDED', 'PROFIT_RUN',
+                'TRAILING_WARNING', 'BELOW_ENTRY', 'STOPPED_OUT'
+            )
         ),
     
     -- Weinstein Stage 2 Indicators & Volume Metrics
@@ -169,6 +172,24 @@ CREATE TABLE IF NOT EXISTS screener_signals (
     weekly_volume BIGINT NOT NULL,                -- Weekly total volume
     avg_volume_10w BIGINT NOT NULL,               -- 10-week average weekly volume
     stage VARCHAR(32) NOT NULL DEFAULT 'Stage 2 Breakout',
+
+    -- V2 / V2.1 risk-management & scoring extensions
+    sma_10w NUMERIC(12, 4),                       -- 10-week momentum filter
+    base_tightness_pct NUMERIC(8, 4),             -- 4-week base tightness (<= 18%)
+    atr_14w NUMERIC(12, 4),                       -- 14-week Average True Range
+    market_regime VARCHAR(32),                    -- BULL_MARKET | CAUTION_MARKET | BEAR_MARKET
+    recommended_shares INT,                       -- Dynamic position sizing output
+    risk_per_share NUMERIC(12, 4),
+    active_stop_loss NUMERIC(12, 4),              -- Adaptive / breakeven-locked stop
+    highest_price_since_entry NUMERIC(12, 4),
+    peak_gain_pct NUMERIC(8, 2),
+    earnings_warning VARCHAR(64),
+    quality_score NUMERIC(5, 1),                  -- Breakout score V2.0 (0-100)
+    quality_grade VARCHAR(10),                    -- A+ | A | B | C
+    initial_breakout_score NUMERIC(5, 1),
+    current_action_score NUMERIC(5, 1),
+    score_badge VARCHAR(32),
+    score_breakdown JSONB,
     
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_scan_date_ticker UNIQUE (scan_date, ticker),
@@ -197,6 +218,57 @@ CREATE INDEX IF NOT EXISTS idx_screener_signals_scan_id
 
 CREATE INDEX IF NOT EXISTS idx_screener_signals_mrs 
     ON screener_signals (mrs_score DESC);
+
+CREATE INDEX IF NOT EXISTS idx_screener_signals_date_quality
+    ON screener_signals (scan_date DESC, quality_score DESC NULLS LAST);
+
+-- ----------------------------------------------------------------------------
+-- 5. Table: active_breakout_signals
+-- Persistent Stage 2 lifecycle state so a stock is NOT dropped from the
+-- dashboard after it pulls back or runs far beyond the original buy zone.
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS active_breakout_signals (
+    symbol VARCHAR(16) PRIMARY KEY,
+    breakout_date DATE NOT NULL,
+    entry_price NUMERIC(12, 4) NOT NULL,
+    max_buy_price NUMERIC(12, 4) NOT NULL,
+    initial_stop_loss NUMERIC(12, 4) NOT NULL,
+    active_stop_loss NUMERIC(12, 4) NOT NULL,
+    highest_price_since_entry NUMERIC(12, 4) NOT NULL,
+    current_price NUMERIC(12, 4) NOT NULL,
+    peak_gain_pct NUMERIC(8, 2) NOT NULL,
+    current_gain_pct NUMERIC(8, 2) NOT NULL,
+    status VARCHAR(32) NOT NULL
+        CONSTRAINT chk_active_breakout_status CHECK (
+            status IN (
+                'IN_BUY_ZONE', 'EXTENDED', 'PROFIT_RUN',
+                'TRAILING_WARNING', 'BELOW_ENTRY', 'STOPPED_OUT'
+            )
+        ),
+    recommended_shares INT NOT NULL,
+    earnings_warning VARCHAR(64),
+
+    -- V2 / V2.1 scoring extensions
+    quality_score NUMERIC(5, 1),
+    quality_grade VARCHAR(10),
+    initial_breakout_score NUMERIC(5, 1),
+    current_action_score NUMERIC(5, 1),
+    score_badge VARCHAR(32),
+    score_breakdown JSONB,
+
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_active_positive_entry CHECK (entry_price > 0),
+    CONSTRAINT chk_active_positive_current CHECK (current_price > 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_active_breakout_status
+    ON active_breakout_signals (status);
+
+CREATE INDEX IF NOT EXISTS idx_active_breakout_breakout_date
+    ON active_breakout_signals (breakout_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_active_breakout_updated_at
+    ON active_breakout_signals (updated_at DESC);
 
 -- ----------------------------------------------------------------------------
 -- Record Initial Migration Baseline

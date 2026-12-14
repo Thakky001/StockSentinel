@@ -45,6 +45,10 @@ env/
 !screener/data/parquet/*.parquet
 !screener/data/parquet/.gitkeep
 
+# Generated evaluation outputs (summaries live in docs/BACKTEST.md)
+screener/data/backtest/
+screener/data/forward_test/
+
 # Node.js & Web artifacts
 node_modules/
 npm-debug.log*

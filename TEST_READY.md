@@ -16,7 +16,7 @@ The test suite is fully self-contained using the standard Python library (zero t
 | **Tier 2** | Boundary & Corner Cases | Tests domain extremes, limits (0, max, negative, precision), division-by-zero, and split boundaries | **180** | **READY** |
 | **Tier 3** | Cross-Feature Interactions | Validates pairwise data flow across modules (Ingestion ↔ Screener ↔ Telegram ↔ Database ↔ API ↔ UI) | **16** | **READY** |
 | **Tier 4** | Real-World Workflows | Exercises end-to-end scenarios (Cold start sync, Friday delta scan, Holiday short-week, Alert flood, Trader risk sizing) | **5** | **READY** |
-| **TOTAL** | **Full E2E Suite** | **Comprehensive Opaque-Box Validation (Features 1–36)** | **381** | **READY** |
+| **TOTAL** | **Full E2E Suite** | **Comprehensive Opaque-Box Validation (Features 1-36)** | **424** | **READY** |
 
 ---
 
@@ -26,7 +26,7 @@ The unified test runner is located at `tests/run_e2e.py` (and wrapped by `tests/
 
 ### Standard CLI Execution
 ```bash
-# Execute entire test suite (all 381 tests across all 4 tiers)
+# Execute entire test suite (all 424 tests across all 4 tiers)
 python tests/run_e2e.py
 
 # Execute by specific Tier:

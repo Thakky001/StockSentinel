@@ -10,6 +10,11 @@ import sys
 import argparse
 from pathlib import Path
 
+# Windows consoles default to cp1252/cp437, which cannot encode the ✓ / ✗
+# status markers used below and would crash *after* a successful migration.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 
 def load_env_file(project_root: Path):
     """Load key-value pairs from .env or .env.example into os.environ if not already set."""
@@ -130,6 +135,7 @@ def reset_database(conn):
     with conn.cursor() as cur:
         print("[!] Dropping all application tables...")
         cur.execute("""
+            DROP TABLE IF EXISTS active_breakout_signals CASCADE;
             DROP TABLE IF EXISTS screener_signals CASCADE;
             DROP TABLE IF EXISTS stock_daily_bars CASCADE;
             DROP TABLE IF EXISTS scan_jobs CASCADE;

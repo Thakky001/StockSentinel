@@ -12,26 +12,12 @@ import fs from 'fs';
 import path from 'path';
 import { Router, Request, Response, NextFunction } from 'express';
 import { query } from '../db/pool';
-import { ScreenerSignal, ApiResponse, ScreenerListData } from '../types';
+import { ScreenerSignal, ApiResponse, ScreenerListData, DataSource } from '../types';
 import { getRunningJobId, getLatestJob, runScreener } from '../services/screenerRunner';
 import { MOCK_DATES, MOCK_SIGNALS } from '../db/mockDb';
+import { computeFreshness, toDateOnlyString } from '../utils/freshness';
 
 const router = Router();
-
-/**
- * Normalizes any Date object or ISO timestamp string into YYYY-MM-DD format.
- */
-function toDateOnlyString(val: any): string {
-  if (!val) return '';
-  if (val instanceof Date) {
-    const year = val.getFullYear();
-    const month = String(val.getMonth() + 1).padStart(2, '0');
-    const day = String(val.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }
-  const str = String(val);
-  return str.includes('T') ? str.split('T')[0] : str.slice(0, 10);
-}
 
 /**
  * Loads the latest screened signals from the local JSON persistence file.
@@ -128,6 +114,10 @@ router.get(
       let signals: ScreenerSignal[] = [];
       let total = 0;
       let scanDate = dateParam ?? new Date().toISOString().slice(0, 10);
+      let dataSource: DataSource = 'live';
+      let dbReachable = false;
+      let dbHasAnySignals = false;
+      let marketRegimeFromDb: string | null = null;
 
       try {
         const sql = `
@@ -194,8 +184,10 @@ router.get(
           limit,
           offset,
         ]);
+        dbReachable = true;
 
         if (result.rows.length > 0) {
+          dbHasAnySignals = true;
           total = parseInt(result.rows[0].total_count, 10);
           scanDate = toDateOnlyString(result.rows[0].scan_date ?? scanDate);
           signals = result.rows.map(({ total_count: _, ...row }) => ({
@@ -217,6 +209,29 @@ router.get(
             base_tightness_pct: row.base_tightness_pct != null ? Number(row.base_tightness_pct) : null,
             atr_14w: row.atr_14w != null ? Number(row.atr_14w) : null,
           }));
+        } else {
+          // The main query succeeded but matched nothing. Distinguish:
+          //   - DB has no scan data at all  -> fall back to file/mock below
+          //   - filters matched nothing    -> return an honest empty page
+          const metaResult = await query<{
+            overall_count: string;
+            total: string;
+            scan_date: string | null;
+            market_regime: string | null;
+          }>(
+            `SELECT
+               COUNT(*)::int AS overall_count,
+               COUNT(*) FILTER (WHERE $1::date IS NULL OR scan_date = $1::date)::int AS total,
+               to_char(COALESCE($1::date, MAX(scan_date)), 'YYYY-MM-DD') AS scan_date,
+               (SELECT market_regime FROM screener_signals ORDER BY scan_date DESC LIMIT 1) AS market_regime
+             FROM screener_signals`,
+            [dateParam],
+          );
+          const meta = metaResult.rows[0];
+          dbHasAnySignals = parseInt(meta?.overall_count ?? '0', 10) > 0;
+          total = parseInt(meta?.total ?? '0', 10);
+          if (meta?.scan_date) scanDate = toDateOnlyString(meta.scan_date);
+          marketRegimeFromDb = meta?.market_regime ?? null;
         }
       } catch (dbErr: any) {
         if (!dbErr?.message?.includes('Database offline')) {
@@ -224,12 +239,15 @@ router.get(
         }
       }
 
-      let marketRegime: any = signals[0]?.market_regime;
+      let marketRegime: any = signals[0]?.market_regime ?? marketRegimeFromDb;
 
-      // If database is offline or empty, use local JSON file signals before falling back to MOCK_SIGNALS
-      if (signals.length === 0) {
+      // Fall back to the local JSON cache (then demo fixtures) ONLY when the
+      // database is unreachable or contains no scan data at all. A filter that
+      // matches zero rows must stay empty instead of showing unrelated signals.
+      if (!dbReachable || !dbHasAnySignals) {
         const fileData = loadLatestSignalsFromFile();
         const baseSignals = fileData ? fileData.signals : MOCK_SIGNALS;
+        dataSource = fileData ? 'file' : 'mock';
         if (fileData) {
           scanDate = toDateOnlyString(fileData.scan_date);
           marketRegime = fileData.market_regime ?? marketRegime;
@@ -305,9 +323,14 @@ router.get(
             })(),
       }));
 
+      const freshness = computeFreshness(scanDate);
       const responseData: ScreenerListData = {
-        scan_date: toDateOnlyString(scanDate),
+        scan_date: freshness.scan_date,
         market_regime: marketRegime,
+        data_source: dataSource,
+        scan_age_days: freshness.scan_age_days,
+        is_stale: freshness.is_stale,
+        stale_after_days: freshness.stale_after_days,
         total,
         page,
         limit,
@@ -331,6 +354,7 @@ router.get(
   async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       let dates: string[] = [];
+      let dataSource: DataSource = 'live';
       try {
         const result = await query<{ scan_date: string }>(
           `SELECT DISTINCT to_char(scan_date, 'YYYY-MM-DD') AS scan_date
@@ -349,14 +373,16 @@ router.get(
         const fileData = loadLatestSignalsFromFile();
         if (fileData?.scan_date) {
           dates = [fileData.scan_date];
+          dataSource = 'file';
         } else {
           dates = MOCK_DATES;
+          dataSource = 'mock';
         }
       }
 
-      const response: ApiResponse<{ dates: string[] }> = {
+      const response: ApiResponse<{ dates: string[]; data_source: DataSource }> = {
         success: true,
-        data: { dates },
+        data: { dates, data_source: dataSource },
       };
       res.json(response);
     } catch (err) {
@@ -373,6 +399,7 @@ router.get(
   async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       let latestJob = null;
+      let dataSource: DataSource = 'live';
       try {
         latestJob = await getLatestJob();
       } catch (err) {
@@ -380,20 +407,15 @@ router.get(
       }
 
       if (!latestJob) {
+        // Never fabricate a completed job: report the absence honestly and
+        // only classify the source (file cache vs demo fixtures).
         const fileData = loadLatestSignalsFromFile();
-        latestJob = {
-          id: 101,
-          status: 'COMPLETED' as const,
-          started_at: '2026-10-09T06:00:00.000Z',
-          completed_at: '2026-10-09T06:45:00.000Z',
-          signals_found: fileData ? fileData.signals.length : MOCK_SIGNALS.length,
-          error_message: null,
-        };
+        dataSource = fileData ? 'file' : 'mock';
       }
 
-      const response: ApiResponse<{ latest_job: typeof latestJob }> = {
+      const response: ApiResponse<{ latest_job: typeof latestJob; data_source: DataSource }> = {
         success: true,
-        data: { latest_job: latestJob },
+        data: { latest_job: latestJob, data_source: dataSource },
       };
       res.json(response);
     } catch (err) {

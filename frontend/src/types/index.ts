@@ -13,6 +13,14 @@ export type StatusType =
 
 export type MarketRegime = 'BULL_MARKET' | 'CAUTION_MARKET' | 'BEAR_MARKET';
 
+/**
+ * Provenance of the served screener rows:
+ * - live: PostgreSQL
+ * - file: screener/data/latest_signals.json cache
+ * - mock: built-in demo fixtures (NEVER real market data)
+ */
+export type DataSource = 'live' | 'file' | 'mock';
+
 export interface ScoreBreakdown {
   mrs_pts: number;
   vol_pts: number;
@@ -112,6 +120,10 @@ export interface ChartData {
 export interface ScreenerLatestResponse {
   scan_date: string;
   market_regime?: MarketRegime | string | null;
+  data_source: DataSource;
+  scan_age_days: number;
+  is_stale: boolean;
+  stale_after_days: number;
   total: number;
   page: number;
   limit: number;

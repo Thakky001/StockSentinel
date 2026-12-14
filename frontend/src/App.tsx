@@ -64,7 +64,19 @@ const App: React.FC = () => {
   );
 
   // Screener Data Hook
-  const { signals, loading, error, total, totalPages, scanDate, marketRegime } = useScreenerData(filters);
+  const {
+    signals,
+    loading,
+    error,
+    total,
+    totalPages,
+    scanDate,
+    marketRegime,
+    dataSource,
+    scanAgeDays,
+    isStale,
+    staleAfterDays,
+  } = useScreenerData(filters);
 
   // Derive unique sectors from returned signals for dropdown suggestions
   const availableSectors = useMemo(() => {
@@ -179,6 +191,39 @@ const App: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Data Provenance Warning — never let demo fixtures look like live signals */}
+        {dataSource === 'mock' && (
+          <div className="mb-6 bg-rose-700 border-2 border-rose-300 text-white rounded-xl p-4 flex items-start gap-4 shadow-xl">
+            <span className="text-3xl leading-none">🚨</span>
+            <div className="flex-1">
+              <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
+                ข้อมูลจำลอง (MOCK DATA) — ไม่ใช่ผลสแกนจริง
+              </h2>
+              <p className="text-xs sm:text-sm text-rose-100 mt-1">
+                ระบบไม่พบฐานข้อมูลหรือไฟล์ผลสแกน และกำลังแสดงชุดข้อมูลตัวอย่างที่ฝังมากับโปรแกรม
+                <b className="underline"> ห้ามใช้ข้อมูลหน้านี้ตัดสินใจลงทุนเด็ดขาด</b>
+                {' '}กรุณารันสแกนหุ้นหรือเชื่อมต่อฐานข้อมูลก่อนใช้งาน
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Freshness Warning — old scans must not masquerade as current ones */}
+        {dataSource !== 'mock' && isStale && (
+          <div className="mb-6 bg-amber-950/70 border border-amber-500/80 text-amber-100 rounded-xl p-4 flex items-start gap-4 shadow-md">
+            <span className="text-2xl leading-none">⏳</span>
+            <div className="flex-1">
+              <h2 className="text-base font-bold text-amber-200">
+                ข้อมูลสแกนล้าสมัย ({scanAgeDays} วันก่อน)
+              </h2>
+              <p className="text-xs sm:text-sm text-amber-200/90 mt-1">
+                ผลสแกนล่าสุดคือวันที่ <b className="font-mono">{scanDate}</b> ซึ่งเกิน {staleAfterDays} วันแล้ว
+                ราคาและสถานะบนหน้านี้อาจไม่สะท้อนสภาวะตลาดปัจจุบัน ควรสแกนใหม่ก่อนนำไปใช้ตัดสินใจ
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Market Regime Filter Banner */}
         {marketRegime === 'BEAR_MARKET' && (

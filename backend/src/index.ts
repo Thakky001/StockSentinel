@@ -51,7 +51,7 @@ server.listen(PORT, '0.0.0.0', () => {
   // Since server is kept awake 24/7 via Uptime monitor, this triggers every Saturday at 08:00 AM Bangkok time.
   cron.schedule('0 8 * * 6', async () => {
     console.log('[Scheduler] Triggering automated weekly Stage 2 stock screener (Asia/Bangkok 08:00 AM)...');
-    const running = getRunningJobId();
+    const running = await getRunningJobId();
     if (running !== null) {
       console.warn(`[Scheduler] Job #${running} is already running. Skipping this trigger.`);
       return;

@@ -153,6 +153,7 @@ async function resetDatabase(customUrl = null) {
   try {
     console.log('[!] Dropping all application tables...');
     await client.query(`
+      DROP TABLE IF EXISTS active_breakout_signals CASCADE;
       DROP TABLE IF EXISTS screener_signals CASCADE;
       DROP TABLE IF EXISTS stock_daily_bars CASCADE;
       DROP TABLE IF EXISTS scan_jobs CASCADE;

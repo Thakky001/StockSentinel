@@ -73,7 +73,13 @@ StockSentinel เป็น Web Application และ Automated Batch Screener �
 ```bash
 docker compose up -d
 ```
-PostgreSQL จะเปิดทำงานที่พอร์ต `5432` และ Redis ที่พอร์ต `6379` โดยจะรัน DDL schema จาก `db/init.sql` อัตโนมัติ
+PostgreSQL จะเปิดทำงานที่พอร์ต `5432` และรัน DDL schema จาก `db/init.sql` อัตโนมัติเมื่อสร้าง volume ครั้งแรก
+
+หากมีฐานข้อมูลอยู่แล้วและต้องการอัปเดต schema (เช่น เพิ่มตาราง `active_breakout_signals` และคอลัมน์คะแนน V2.1) ให้รัน migration:
+```bash
+python db/migrate.py            # apply migrations ใน db/migrations/ ที่ยังไม่ได้รัน
+python db/migrate.py --status   # ดูว่าฐานข้อมูลอยู่เวอร์ชันไหน
+```
 
 ### 2. ตั้งค่าตัวแปรสภาพแวดล้อม (Environment Variables)
 คัดลอกไฟล์ `.env.example` ไปเป็น `.env`:
@@ -128,6 +134,46 @@ cd backend && npm.cmd run build
 # Build Frontend Vite + TypeScript
 cd frontend && npm.cmd run build
 ```
+
+---
+
+## 🔍 ความโปร่งใสของข้อมูล (Data Provenance & Freshness)
+
+API ทุก endpoint ที่ส่งข้อมูลสแกนจะระบุ `data_source` มาด้วยเสมอ เพื่อไม่ให้ข้อมูลจำลองถูกเข้าใจผิดว่าเป็นผลจริง:
+
+| `data_source` | ความหมาย | การแสดงผลบนหน้าเว็บ |
+| --- | --- | --- |
+| `live` | อ่านจาก PostgreSQL (`screener_signals`) | แสดงปกติ |
+| `file` | อ่านจาก `screener/data/latest_signals.json` (โหมดไม่มี DB) | แสดงปกติ + แบนเนอร์เตือนถ้าข้อมูลเก่า |
+| `mock` | ชุดข้อมูลตัวอย่างที่ฝังมากับโปรแกรม **ไม่ใช่ข้อมูลตลาดจริง** | แบนเนอร์แดงขนาดใหญ่ "MOCK DATA" |
+
+- **แบนเนอร์ข้อมูลล้าสมัย**: ถ้าวันที่สแกนล่าสุดเก่าเกิน **9 วัน** หน้าเว็บจะขึ้นแบนเนอร์สีเหลือง พร้อมบอกจำนวนวันที่ล้าสมัย (ค่า `is_stale`, `scan_age_days` มาจาก backend)
+- **ตรวจสุขภาพระบบ**: `GET /health/detail` รายงานการเชื่อมต่อ PostgreSQL, latency, วันที่สแกนล่าสุด, จำนวน signal และสถานะ `ok` / `stale` / `degraded` (คืน HTTP 503 เมื่อต่อ DB ไม่ได้)
+
+```bash
+curl http://localhost:3001/health/detail
+```
+
+---
+
+## 📊 พิสูจน์ว่ากลยุทธ์ได้ผล (Backtest & Forward Test)
+
+```bash
+# Backtest จาก Parquet cache (ไม่ต่อเน็ต) — โมเดลจริงของระบบ: entry ที่ Pivot, exit ที่ weekly close
+python -m screener.src.backtest
+
+# โมเดลอนุรักษ์นิยม: entry ที่ราคาปิดสัปดาห์, stop แบบ intraweek
+python -m screener.src.backtest --entry-mode close --stop-mode intraweek
+
+# Forward test: ติดตาม signal ที่ระบบ "ส่งออกจริง" จาก snapshot รายสัปดาห์
+python -m screener.src.forward_test
+```
+
+ทุกครั้งที่สแกน ระบบจะเขียน snapshot วันที่ไว้ที่ `screener/data/history/signals_YYYY-MM-DD.json` (ไม่เขียนทับ) เพื่อสะสม track record แบบ out-of-sample
+
+ผลลัพธ์โดยสรุป (window 2025-11-28 → 2026-10-23, 514 หุ้น): โมเดลจริงได้ expectancy **+0.62R** (win rate 36%, profit factor 2.0) ส่วนโมเดลอนุรักษ์นิยมได้ **−0.22R** — สะท้อนว่าผลลัพธ์ขึ้นกับสมมติฐาน entry/exit มาก และยังมี survivorship bias จากรายชื่อ S&P 500 ปัจจุบัน
+
+รายละเอียดระเบียบวิธี, ข้อจำกัด และตารางผลเต็มอยู่ใน [`docs/BACKTEST.md`](docs/BACKTEST.md)
 
 ---
 

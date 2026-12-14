@@ -254,6 +254,7 @@ router.get(
             exchange: stockRow.exchange,
             latest_signal: signalResult.rows[0] ?? null,
             latest_daily_bar: dailyResult.rows[0] ?? null,
+            data_source: 'live',
           };
 
           res.json({ success: true, data: summaryData });
@@ -293,6 +294,7 @@ router.get(
           adj_close: mockSignal.current_price,
           volume: Math.round(mockSignal.weekly_volume / 5),
         },
+        data_source: 'mock',
       };
 
       res.json({ success: true, data: summaryData });

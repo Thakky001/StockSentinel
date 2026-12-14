@@ -1013,22 +1013,35 @@ def run_screener(
         except Exception as e:
             logger.error(f"Failed to persist signals to PostgreSQL: {e}")
 
-    # 5b. Persist signals to local JSON cache for offline/standalone resilience
+    # 5b. Persist signals to local JSON cache for offline/standalone resilience.
+    #     Also write a dated snapshot under data/history/ so the forward-test
+    #     tracker can evaluate how each weekly signal actually played out.
     if qualified_signals:
         try:
             import json
             signals_file = config.DATA_DIR / "latest_signals.json"
-            signals_file.parent.mkdir(parents=True, exist_ok=True)
-            final_scan_date = str(scan_date or (qualified_signals[0]["scan_date"] if qualified_signals else date.today()))
+            final_scan_date = str(scan_date or (qualified_signals[0]["scan_date"] if qualified_signals else date.today()))[:10]
+            payload = {
+                "scan_date": final_scan_date,
+                "market_regime": market_regime,
+                "generated_at": datetime.utcnow().isoformat() + "Z",
+                "signals_found": len(qualified_signals),
+                "signals": qualified_signals,
+            }
+            history_file = config.DATA_DIR / "history" / f"signals_{final_scan_date}.json"
             with open(signals_file, "w", encoding="utf-8") as f:
-                json.dump({
-                    "scan_date": final_scan_date,
-                    "market_regime": market_regime,
-                    "generated_at": datetime.utcnow().isoformat() + "Z",
-                    "signals_found": len(qualified_signals),
-                    "signals": qualified_signals,
-                }, f, indent=2, default=str)
-            logger.info(f"Persisted {len(qualified_signals)} signals to local cache: {signals_file}")
+                json.dump(payload, f, indent=2, default=str)
+            # First write wins: never overwrite an already-recorded scan date.
+            snapshot_written = not history_file.exists()
+            if snapshot_written:
+                history_file.parent.mkdir(parents=True, exist_ok=True)
+                with open(history_file, "w", encoding="utf-8") as f:
+                    json.dump(payload, f, indent=2, default=str)
+            logger.info(
+                f"Persisted {len(qualified_signals)} signals to local cache "
+                f"({signals_file.name}"
+                + (f" + history/{history_file.name})" if snapshot_written else ")")
+            )
         except Exception as e:
             logger.warning(f"Could not persist signals to local JSON: {e}")
 

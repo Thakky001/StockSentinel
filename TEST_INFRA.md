@@ -78,7 +78,7 @@ The test suite applies formal test design methodologies across 4 hierarchical ti
   - `Scenario 5`: Investor risk management workflow (trader filters IN_BUY_ZONE, views chart, calculates 1.25% risk sizing, stars to Watchlist).
 - **Volume**: **5 end-to-end scenario tests**.
 
-**Total Test Count**: **381 Test Cases**.
+**Total Test Count**: **424 Test Cases**.
 
 ---
 
@@ -122,7 +122,7 @@ The test suite applies formal test design methodologies across 4 hierarchical ti
 | **34** | Watchlist Drawer (LocalStorage) | R6 | M6 | `test_f34_01` to `test_f34_05` (5) | `test_t2_f34_01` to `05` (5) | `test_t4_investor` | 11 |
 | **35** | Position Sizing Calculator | R6 | M6 | `test_f35_01` to `test_f35_05` (5) | `test_t2_f35_01` to `05` (5) | `test_t3_api_to_frontend_chart`, `test_t4_investor` | 12 |
 | **36** | Full System Integration | Acceptance | M7 | `test_f36_01` to `test_f36_05` (5) | `test_t2_f36_01` to `05` (5) | `test_t4_cold_start_to_dashboard` | 11 |
-| **TOTAL** | **36 Features** | **R1–R6** | **M1–M7** | **180 Tests** | **180 Tests** | **21 Tests** | **381 Tests** |
+| **TOTAL** | **36 Features** | **R1-R6** | **M1-M7** | **180 Tests** | **180 Tests** | **21 Tests** | **424 Tests** |
 
 ---
 
@@ -182,7 +182,7 @@ The test suite is driven by `tests/run_e2e.py`.
 
 ### Runner Commands
 ```bash
-# 1. Run all 381 tests across all 4 tiers
+# 1. Run all 424 tests across all 4 tiers
 python tests/run_e2e.py
 
 # 2. Run Tier 1 Isolation tests only (180 tests)

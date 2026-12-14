@@ -1,7 +1,7 @@
 # Project: StockSentinel
 
 ## Architecture
-StockSentinel is an end-to-end automated weekly stock screener and web application designed for ~3,500–4,000 US equities (Russell 3000 + S&P 1500). It implements Stan Weinstein's Stage 2 Breakout methodology, Mansfield Relative Strength vs SPY, automated Telegram alerts, an Express.js REST API service, and a React + Tailwind + Lightweight Charts dashboard.
+StockSentinel is an end-to-end automated weekly stock screener and web application. The committed universe seed contains 515 symbols (514 S&P 500 constituents + SPY), and the scanner can import a larger Russell 3000 / S&P 1500 list. It implements Stan Weinstein's Stage 2 Breakout methodology, Mansfield Relative Strength vs SPY, automated Telegram alerts, an Express.js REST API service, and a React + Tailwind + Lightweight Charts dashboard.
 
 ### High-Level Topology & Data Flow
 ```
@@ -66,7 +66,7 @@ Every feature from the original request and survey is assigned to a milestone:
 | 4 | Scan Jobs Audit Schema | DDL for `scan_jobs` table tracking job status, timestamps, metrics, error messages | M1 | ORIGINAL_REQUEST §R1 |
 | 5 | Screener Signals Schema | DDL for `screener_signals` with entry/current prices, diff %, entry_status enum CHECK, MRS score, 30w SMA, volume surge | M1 | ORIGINAL_REQUEST §R1 |
 | 6 | Migration & Init System | Automated schema execution via `db/init.sql` and standalone migration runners | M1 | ORIGINAL_REQUEST §R1 |
-| 7 | Combined Stock Universe | Russell 3000 + S&P 1500 constituent definition (~3,500-3,800 tickers) + SPY benchmark inclusion | M2 | ORIGINAL_REQUEST §R2 |
+| 7 | Combined Stock Universe | Committed seed: 514 S&P 500 constituents + SPY (515 tickers); importer accepts Russell 3000 / S&P 1500 lists | M2 | ORIGINAL_REQUEST §R2 |
 | 8 | Resilient Batch Downloader | `yfinance` downloader with 50-ticker chunking, rate limiting, and exponential backoff with jitter | M2 | ORIGINAL_REQUEST §R2 |
 | 9 | Delta Sync Engine | Incremental 7-day delta sync + 2-year cold start history sync | M2 | ORIGINAL_REQUEST §R2 |
 | 10 | Parquet Local Cache | Snappy-compressed per-ticker Parquet caching (`<ticker>.parquet`) with merge deduplication | M2 | ORIGINAL_REQUEST §R2 |
@@ -123,9 +123,10 @@ Every feature from the original request and survey is assigned to a milestone:
 - `scan_jobs`:
   - `id` BIGSERIAL PRIMARY KEY, `job_type` VARCHAR(64), `status` VARCHAR(32) CHECK (status IN ('PENDING', 'RUNNING', 'COMPLETED', 'FAILED')), `started_at` TIMESTAMPTZ, `completed_at` TIMESTAMPTZ, `tickers_total` INT, `tickers_processed` INT, `tickers_failed` INT, `signals_found` INT, `error_message` TEXT, `telegram_alert_sent` BOOLEAN, `market_regime` VARCHAR(32)
 - `screener_signals`:
-  - `id` BIGSERIAL PRIMARY KEY, `scan_id` BIGINT REFERENCES scan_jobs(id), `scan_date` DATE, `ticker` VARCHAR(16) REFERENCES stocks(ticker), `entry_price` NUMERIC(12,4), `max_buy_price` NUMERIC(12,4), `current_price` NUMERIC(12,4), `stop_loss_price` NUMERIC(12,4), `diff_pct` NUMERIC(8,4), `entry_status` VARCHAR(32) CHECK (entry_status IN ('IN_BUY_ZONE', 'EXTENDED', 'PROFIT_RUN', 'TRAILING_WARNING', 'BELOW_ENTRY', 'STOPPED_OUT')), `volume_surge_ratio` NUMERIC(8,4), `mrs_score` NUMERIC(10,4), `sma_30w` NUMERIC(12,4), `sma_30w_slope` NUMERIC(8,4), `prior_resistance_35w` NUMERIC(12,4), `weekly_close` NUMERIC(12,4), `weekly_volume` BIGINT, `avg_volume_10w` BIGINT, `stage` VARCHAR(32), `sma_10w` NUMERIC(12,4), `base_tightness_pct` NUMERIC(8,4), `atr_14w` NUMERIC(12,4), `market_regime` VARCHAR(32), `recommended_shares` INT, `risk_per_share` NUMERIC(12,4), `active_stop_loss` NUMERIC(12,4), `highest_price_since_entry` NUMERIC(12,4), `peak_gain_pct` NUMERIC(8,2), `earnings_warning` VARCHAR(64), UNIQUE (scan_date, ticker)
+  - `id` BIGSERIAL PRIMARY KEY, `scan_id` BIGINT REFERENCES scan_jobs(id), `scan_date` DATE, `ticker` VARCHAR(16) REFERENCES stocks(ticker), `entry_price` NUMERIC(12,4), `max_buy_price` NUMERIC(12,4), `current_price` NUMERIC(12,4), `stop_loss_price` NUMERIC(12,4), `diff_pct` NUMERIC(8,4), `entry_status` VARCHAR(32) CHECK (entry_status IN ('IN_BUY_ZONE', 'EXTENDED', 'PROFIT_RUN', 'TRAILING_WARNING', 'BELOW_ENTRY', 'STOPPED_OUT')), `volume_surge_ratio` NUMERIC(8,4), `mrs_score` NUMERIC(10,4), `sma_30w` NUMERIC(12,4), `sma_30w_slope` NUMERIC(8,4), `prior_resistance_35w` NUMERIC(12,4), `weekly_close` NUMERIC(12,4), `weekly_volume` BIGINT, `avg_volume_10w` BIGINT, `stage` VARCHAR(32), `sma_10w` NUMERIC(12,4), `base_tightness_pct` NUMERIC(8,4), `atr_14w` NUMERIC(12,4), `market_regime` VARCHAR(32), `recommended_shares` INT, `risk_per_share` NUMERIC(12,4), `active_stop_loss` NUMERIC(12,4), `highest_price_since_entry` NUMERIC(12,4), `peak_gain_pct` NUMERIC(8,2), `earnings_warning` VARCHAR(64), `quality_score` NUMERIC(5,1), `quality_grade` VARCHAR(10), `initial_breakout_score` NUMERIC(5,1), `current_action_score` NUMERIC(5,1), `score_badge` VARCHAR(32), `score_breakdown` JSONB, UNIQUE (scan_date, ticker)
 - `active_breakout_signals`:
-  - `symbol` VARCHAR(16) PRIMARY KEY, `breakout_date` DATE NOT NULL, `entry_price` NUMERIC(12,4) NOT NULL, `max_buy_price` NUMERIC(12,4) NOT NULL, `initial_stop_loss` NUMERIC(12,4) NOT NULL, `active_stop_loss` NUMERIC(12,4) NOT NULL, `highest_price_since_entry` NUMERIC(12,4) NOT NULL, `current_price` NUMERIC(12,4) NOT NULL, `peak_gain_pct` NUMERIC(8,2) NOT NULL, `current_gain_pct` NUMERIC(8,2) NOT NULL, `status` VARCHAR(32) NOT NULL, `recommended_shares` INT NOT NULL, `earnings_warning` VARCHAR(64), `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  - `symbol` VARCHAR(16) PRIMARY KEY, `breakout_date` DATE NOT NULL, `entry_price` NUMERIC(12,4) NOT NULL, `max_buy_price` NUMERIC(12,4) NOT NULL, `initial_stop_loss` NUMERIC(12,4) NOT NULL, `active_stop_loss` NUMERIC(12,4) NOT NULL, `highest_price_since_entry` NUMERIC(12,4) NOT NULL, `current_price` NUMERIC(12,4) NOT NULL, `peak_gain_pct` NUMERIC(8,2) NOT NULL, `current_gain_pct` NUMERIC(8,2) NOT NULL, `status` VARCHAR(32) NOT NULL, `recommended_shares` INT NOT NULL, `earnings_warning` VARCHAR(64), `quality_score` NUMERIC(5,1), `quality_grade` VARCHAR(10), `initial_breakout_score` NUMERIC(5,1), `current_action_score` NUMERIC(5,1), `score_badge` VARCHAR(32), `score_breakdown` JSONB, `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  - Schema is versioned in `db/migrations/`; `002_v21_schema_completion.sql` creates this table and adds the score columns to existing databases.
 
 ### 2. Screener Engine ↔ Telegram Alerting System
 - `send_weekly_alert(signals: List[Dict], scan_date: str, universe_count: int) -> bool`
@@ -148,13 +149,17 @@ Every feature from the original request and survey is assigned to a milestone:
 ### 3. Backend REST API ↔ Frontend Web Application
 - `GET /api/screener/latest`:
   - Query: `date`, `sector`, `status`, `search`, `sort_by`, `order`, `page`, `limit`
-  - Response: `{ success: true, data: { scan_date: string, market_regime: string, total: number, page: number, limit: number, total_pages: number, signals: ScreenerSignal[] } }`
+  - Response: `{ success: true, data: { scan_date: string, market_regime: string, data_source: 'live' | 'file' | 'mock', scan_age_days: number, is_stale: boolean, stale_after_days: number, total: number, page: number, limit: number, total_pages: number, signals: ScreenerSignal[] } }`
+  - `data_source` tells the client where rows came from: `live` = PostgreSQL, `file` = `screener/data/latest_signals.json`, `mock` = bundled demo fixtures. The UI shows a loud red banner for `mock` and an amber banner when `is_stale` (scan older than 9 days).
 - `GET /api/screener/dates`:
-  - Response: `{ success: true, data: { dates: string[] } }`
+  - Response: `{ success: true, data: { dates: string[], data_source: 'live' | 'file' | 'mock' } }`
 - `GET /api/stock/:ticker/chart`:
   - Response: `{ success: true, data: { ticker: string, company_name: string, candlesticks: { time: string, open: number, high: number, low: number, close: number }[], sma30: { time: string, value: number }[], volume: { time: string, value: number, color: string }[], metrics: { entry_price: number, max_buy_price: number, stop_loss_price: number, status: string, close_price: number } } }`
 - `GET /api/stock/:ticker/summary`:
-  - Response: `{ success: true, data: { ticker: string, name: string, sector: string, industry: string, market_cap: number, exchange: string, latest_signal: ScreenerSignal, latest_daily_bar: DailyBar } }`
+  - Response: `{ success: true, data: { ticker: string, name: string, sector: string, industry: string, market_cap: number, exchange: string, latest_signal: ScreenerSignal, latest_daily_bar: DailyBar, data_source: 'live' | 'mock' } }`
+- `GET /health/detail`:
+  - Response: `{ status: 'ok' | 'stale' | 'degraded', timestamp: string, database: { connected: boolean, latency_ms: number | null, error: string | null }, latest_scan: { scan_date: string, scan_age_days: number, is_stale: boolean, stale_after_days: number, signals: number } | null }`
+  - Returns HTTP 503 when PostgreSQL is unreachable; `status: 'stale'` (HTTP 200) means the DB works but the newest scan is older than 9 days.
 - `POST /api/screener/trigger`:
   - Response: `{ success: true, data: { job_id: number, status: "RUNNING", message: string } }` (or 409 Conflict if already running)
 - `POST /api/notifications/telegram-test`:
@@ -165,18 +170,22 @@ Every feature from the original request and survey is assigned to a milestone:
 ## Code Layout
 ```
 d:/git/StockSentinel/
-├── docker-compose.yml              # PostgreSQL 16 + Redis 7 Docker services
+├── docker-compose.yml              # PostgreSQL 16 Docker service
 ├── .env.example                    # Template environment variables
 ├── .gitignore                      # Git ignore patterns
 ├── README.md                       # Architecture & setup instructions
+├── PROJECT.md                      # Scope, contracts & milestones
+├── docs/BACKTEST.md                # Backtest methodology, results & known bias
 ├── db/                             # Database initialization and DDL
-│   ├── init.sql                    # Main DDL schema initialization
+│   ├── init.sql                    # Main DDL schema (fresh installs)
+│   ├── migrations/                 # Versioned SQL migrations (001, 002, ...)
 │   └── migrate.js / migrate.py     # Migration runner
 ├── screener/                       # Python Universe Ingestion & Screener Engine
 │   ├── requirements.txt            # Python dependencies (polars, yfinance, psycopg2-binary, etc.)
 │   ├── pyproject.toml
 │   ├── data/
-│   │   ├── universe/               # Russell 3000 + S&P 1500 seed data
+│   │   ├── universe/               # Universe seed (S&P 500 list + SPY)
+│   │   ├── history/                # Dated signal snapshots for forward testing
 │   │   └── parquet/                # Per-ticker parquet cache (<ticker>.parquet)
 │   └── src/
 │       ├── config.py               # Settings & environment variables
@@ -186,6 +195,8 @@ d:/git/StockSentinel/
 │       ├── parquet_cache.py        # Local Parquet read/write/merge
 │       ├── indicators.py           # Polars weekly resampling, 30w SMA, slope, 10w vol, 35w pivot, Mansfield RS
 │       ├── screener.py             # Weinstein Stage 2 filters, targets, and status classification
+│       ├── backtest.py             # Historical backtest over the parquet cache
+│       ├── forward_test.py         # Tracks actually-emitted signals from dated snapshots
 │       ├── telegram_alert.py       # Telegram HTML formatter, 4096-char chunker, dispatcher
 │       └── main.py                 # CLI entrypoint (--mode ingest|screen|all, --sample N)
 ├── backend/                        # Node.js Express REST API
@@ -193,9 +204,11 @@ d:/git/StockSentinel/
 │   ├── tsconfig.json
 │   └── src/
 │       ├── index.ts                # Server startup
-│       ├── app.ts                  # Express application setup, CORS, error middleware
+│       ├── app.ts                  # Express application setup, /health/detail, CORS, error middleware
 │       ├── db/
 │       │   └── pool.ts             # pg.Pool connection pool
+│       ├── utils/
+│       │   └── freshness.ts        # Scan-age / staleness helpers
 │       ├── routes/
 │       │   ├── screener.ts         # /api/screener/*
 │       │   ├── stock.ts            # /api/stock/*
