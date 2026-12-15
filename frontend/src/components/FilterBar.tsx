@@ -12,10 +12,15 @@ interface FilterBarProps {
   status: string;
   onStatusChange: (status: string) => void;
   availableSectors: string[];
+  /** Per-status counts for the current date/sector/search filter. */
+  statusCounts?: Record<string, number>;
 }
 
+const ACTIONABLE_STATUSES = ['IN_BUY_ZONE', 'PROFIT_RUN', 'TRAILING_WARNING'];
+
 const STATUS_TABS = [
-  { id: '', label: 'ทุกสถานะ' },
+  { id: '', label: 'ทุกสถานะ', badgeColor: 'text-slate-300' },
+  { id: 'ACTIONABLE', label: '✅ เฉพาะที่ใช้งานได้', badgeColor: 'text-emerald-400' },
   { id: 'IN_BUY_ZONE', label: '🟢 โซนซื้อได้เปรียบ', badgeColor: 'text-emerald-400' },
   { id: 'EXTENDED', label: '🟡 วิ่งเกินโซน (+5%)', badgeColor: 'text-amber-400' },
   { id: 'PROFIT_RUN', label: '🔵 รันเทรนด์กำไร (+15%)', badgeColor: 'text-sky-400' },
@@ -23,6 +28,14 @@ const STATUS_TABS = [
   { id: 'BELOW_ENTRY', label: '⚪ จ่อเบรกแนวต้าน', badgeColor: 'text-slate-400' },
   { id: 'STOPPED_OUT', label: '🔴 หลุด Stop Loss', badgeColor: 'text-rose-400' },
 ];
+
+const countForTab = (id: string, counts: Record<string, number>): number => {
+  if (id === '') return Object.values(counts).reduce((sum, n) => sum + n, 0);
+  if (id === 'ACTIONABLE') {
+    return ACTIONABLE_STATUSES.reduce((sum, key) => sum + (counts[key] ?? 0), 0);
+  }
+  return counts[id] ?? 0;
+};
 
 const FilterBar: React.FC<FilterBarProps> = ({
   search,
@@ -32,6 +45,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
   status,
   onStatusChange,
   availableSectors,
+  statusCounts = {},
 }) => {
   const [localSearch, setLocalSearch] = useState(search);
   const onSearchChangeRef = useRef(onSearchChange);
@@ -56,6 +70,9 @@ const FilterBar: React.FC<FilterBarProps> = ({
     }, 300);
     return () => clearTimeout(handler);
   }, [localSearch, search]);
+
+  // Suppress the "(0)" noise while the first page is still loading.
+  const hasCounts = Object.keys(statusCounts).length > 0;
 
   return (
     <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4 mb-6 shadow-sm flex flex-col gap-4">
@@ -112,18 +129,30 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <div className="flex flex-wrap gap-2 border-t border-slate-700/60 pt-3">
         {STATUS_TABS.map((tab) => {
           const isActive = status === tab.id;
+          const count = countForTab(tab.id, statusCounts);
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => onStatusChange(tab.id)}
-              className={`text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition-all ${
+              className={`text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition-all inline-flex items-center gap-1.5 ${
                 isActive
                   ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-400'
                   : 'bg-slate-900/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-slate-700/50'
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {hasCounts && (
+                <span
+                  className={`text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                    isActive
+                      ? 'bg-blue-900/60 text-blue-100'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
             </button>
           );
         })}

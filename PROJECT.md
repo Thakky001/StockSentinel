@@ -148,9 +148,11 @@ Every feature from the original request and survey is assigned to a milestone:
 
 ### 3. Backend REST API ↔ Frontend Web Application
 - `GET /api/screener/latest`:
-  - Query: `date`, `sector`, `status`, `search`, `sort_by`, `order`, `page`, `limit`
-  - Response: `{ success: true, data: { scan_date: string, market_regime: string, data_source: 'live' | 'file' | 'mock', scan_age_days: number, is_stale: boolean, stale_after_days: number, total: number, page: number, limit: number, total_pages: number, signals: ScreenerSignal[] } }`
+  - Query: `date`, `sector`, `status`, `search`, `sort_by`, `order`, `page`, `limit`. `status=ACTIONABLE` selects `IN_BUY_ZONE`, `PROFIT_RUN`, `TRAILING_WARNING`.
+  - Response: `{ success: true, data: { scan_date: string, market_regime: string, data_source: 'live' | 'file' | 'mock', scan_age_days: number, is_stale: boolean, stale_after_days: number, total: number, page: number, limit: number, total_pages: number, status_counts: Record<string, number>, signals: ScreenerSignal[] } }`
   - `data_source` tells the client where rows came from: `live` = PostgreSQL, `file` = `screener/data/latest_signals.json`, `mock` = bundled demo fixtures. The UI shows a loud red banner for `mock` and an amber banner when `is_stale` (scan older than 9 days).
+  - `status_counts` holds per-`entry_status` counts for the current `date`/`sector`/`search` filter (it ignores `status` so each tab keeps its own total).
+  - Each `ScreenerSignal` also carries display-only price context: `latest_price`, `latest_bar_date`, `change_since_scan_pct` (latest daily close vs. the scan's weekly close). These fields are never used in scoring, status or stop calculations.
 - `GET /api/screener/dates`:
   - Response: `{ success: true, data: { dates: string[], data_source: 'live' | 'file' | 'mock' } }`
 - `GET /api/stock/:ticker/chart`:

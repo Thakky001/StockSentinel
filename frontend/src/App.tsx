@@ -7,12 +7,14 @@ import React, { useState, useMemo, useCallback } from 'react';
 import Navbar from './components/Navbar.tsx';
 import FilterBar from './components/FilterBar.tsx';
 import ScreenerTable from './components/ScreenerTable.tsx';
+import type { ScreenerViewMode } from './components/ScreenerTable.tsx';
 import Pagination from './components/Pagination.tsx';
 import ChartModal from './components/ChartModal.tsx';
 import WatchlistDrawer from './components/WatchlistDrawer.tsx';
 import PositionCalculator from './components/PositionCalculator.tsx';
 import { useScreenerData } from './hooks/useScreener.ts';
 import { useWatchlist } from './hooks/useWatchlist.ts';
+import { formatDateLabel } from './utils/dateFormat.ts';
 import type { ScreenerSignal, ScreenerFilters } from './types/index.ts';
 
 const App: React.FC = () => {
@@ -31,6 +33,25 @@ const App: React.FC = () => {
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState<number>(1);
   const limit = 50;
+
+  // Table density: 'simple' shows the decision columns, 'detail' reveals the
+  // Weinstein diagnostics. Remembered per browser.
+  const [viewMode, setViewMode] = useState<ScreenerViewMode>(() => {
+    try {
+      return localStorage.getItem('screener_view_mode') === 'detail' ? 'detail' : 'simple';
+    } catch {
+      return 'simple';
+    }
+  });
+
+  const handleViewModeChange = useCallback((mode: ScreenerViewMode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('screener_view_mode', mode);
+    } catch {
+      /* storage unavailable — keep the in-memory choice */
+    }
+  }, []);
 
   // Dialog & Modal State
   const [chartTicker, setChartTicker] = useState<string | null>(null);
@@ -76,6 +97,7 @@ const App: React.FC = () => {
     scanAgeDays,
     isStale,
     staleAfterDays,
+    statusCounts,
   } = useScreenerData(filters);
 
   // Derive unique sectors from returned signals for dropdown suggestions
@@ -186,8 +208,30 @@ const App: React.FC = () => {
           </div>
 
           {scanDate && (
-            <div className="text-xs bg-slate-800 border border-slate-700/80 px-3 py-1.5 rounded-lg text-slate-300 self-start sm:self-auto font-mono whitespace-nowrap shrink-0">
-              วันที่สแกน: <b className="text-blue-400 whitespace-nowrap">{scanDate.includes('T') ? scanDate.split('T')[0] : scanDate}</b>
+            <div className="flex flex-col items-start sm:items-end gap-1 self-start sm:self-auto shrink-0">
+              <div className="text-xs bg-slate-800 border border-slate-700/80 px-3 py-1.5 rounded-lg text-slate-300 font-mono whitespace-nowrap">
+                วันที่สแกน: <b className="text-blue-400 whitespace-nowrap">{formatDateLabel(scanDate)}</b>
+              </div>
+              {dataSource && (
+                <span
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border whitespace-nowrap ${
+                    dataSource === 'live'
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                      : dataSource === 'file'
+                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                      : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                  }`}
+                  title={
+                    dataSource === 'live'
+                      ? 'ข้อมูลจาก PostgreSQL'
+                      : dataSource === 'file'
+                      ? 'ข้อมูลจากไฟล์แคช latest_signals.json (ฐานข้อมูลไม่พร้อม)'
+                      : 'ข้อมูลตัวอย่างที่ฝังมากับโปรแกรม — ห้ามใช้ตัดสินใจ'
+                  }
+                >
+                  {dataSource === 'live' ? '● LIVE' : dataSource === 'file' ? '● FILE CACHE' : '● MOCK'}
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -305,6 +349,7 @@ const App: React.FC = () => {
           status={status}
           onStatusChange={handleStatusChange}
           availableSectors={availableSectors}
+          statusCounts={statusCounts}
         />
 
         {/* Position Sizing & Risk Management Controls */}
@@ -363,6 +408,40 @@ const App: React.FC = () => {
           </div>
         </div>
 
+        {/* Table Toolbar — density switch + result count */}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-slate-400">
+            {loading ? 'กำลังโหลด...' : `พบ ${total.toLocaleString()} รายการ`}
+            {status === 'ACTIONABLE' && !loading && (
+              <span className="text-emerald-400 ml-1.5">(เฉพาะสถานะที่ใช้งานได้)</span>
+            )}
+          </div>
+          <div className="inline-flex items-center rounded-lg border border-slate-700/80 bg-slate-900/70 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => handleViewModeChange('simple')}
+              className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                viewMode === 'simple'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              โหมดง่าย
+            </button>
+            <button
+              type="button"
+              onClick={() => handleViewModeChange('detail')}
+              className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                viewMode === 'detail'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              โหมดละเอียด
+            </button>
+          </div>
+        </div>
+
         {/* Screener Signals Table */}
         <ScreenerTable
           signals={signals}
@@ -371,6 +450,7 @@ const App: React.FC = () => {
           order={order}
           portfolioSize={portfolioSize}
           riskPct={riskPct}
+          viewMode={viewMode}
           onSortChange={handleSortChange}
           onOpenChart={(t) => setChartTicker(t)}
           onOpenCalculator={(entry, stop) => {

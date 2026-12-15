@@ -21,6 +21,8 @@ interface UseScreenerResult {
   scanAgeDays: number;
   isStale: boolean;
   staleAfterDays: number;
+  /** Per-status row counts for the current date/sector/search filter. */
+  statusCounts: Record<string, number>;
   refetch: () => void;
 }
 
@@ -41,6 +43,7 @@ export function useScreenerData(filters: ScreenerFilters): UseScreenerResult {
   const [scanAgeDays, setScanAgeDays] = useState(0);
   const [isStale, setIsStale] = useState(false);
   const [staleAfterDays, setStaleAfterDays] = useState(9);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   const [fetchCount, setFetchCount] = useState(0);
 
   const refetch = useCallback(() => {
@@ -66,6 +69,7 @@ export function useScreenerData(filters: ScreenerFilters): UseScreenerResult {
           setScanAgeDays(Number(data.scan_age_days ?? 0));
           setIsStale(Boolean(data.is_stale));
           setStaleAfterDays(Number(data.stale_after_days ?? 9));
+          setStatusCounts(data.status_counts ?? {});
         }
       } catch (err) {
         if (!cancelled) {
@@ -109,6 +113,7 @@ export function useScreenerData(filters: ScreenerFilters): UseScreenerResult {
     scanAgeDays,
     isStale,
     staleAfterDays,
+    statusCounts,
     refetch,
   };
 }

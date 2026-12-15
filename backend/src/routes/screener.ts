@@ -118,6 +118,7 @@ router.get(
       let dbReachable = false;
       let dbHasAnySignals = false;
       let marketRegimeFromDb: string | null = null;
+      let statusCounts: Record<string, number> = {};
 
       try {
         const sql = `
@@ -167,8 +168,13 @@ router.get(
           FROM screener_signals s
           LEFT JOIN stocks st ON s.ticker = st.ticker
           JOIN latest_date ld ON s.scan_date = ld.scan_date
-          WHERE ($2::text IS NULL OR st.sector = $2)
-            AND ($3::text IS NULL OR s.entry_status = $3)
+            WHERE ($2::text IS NULL OR st.sector = $2)
+            AND (
+              $3::text IS NULL
+              OR ($3::text = 'ACTIONABLE'
+                  AND s.entry_status IN ('IN_BUY_ZONE', 'PROFIT_RUN', 'TRAILING_WARNING'))
+              OR s.entry_status = $3
+            )
             AND ($4::text IS NULL
                  OR s.ticker ILIKE '%' || $4 || '%'
                  OR st.name  ILIKE '%' || $4 || '%')
@@ -233,6 +239,31 @@ router.get(
           if (meta?.scan_date) scanDate = toDateOnlyString(meta.scan_date);
           marketRegimeFromDb = meta?.market_regime ?? null;
         }
+
+        // Per-status counts for the chip bar. Deliberately ignores the status
+        // filter (so every chip shows its own total) but honours date/sector/search.
+        if (dbHasAnySignals) {
+          try {
+            const countsResult = await query<{ status: string; count: string }>(
+              `SELECT s.entry_status AS status, COUNT(*)::int AS count
+               FROM screener_signals s
+               LEFT JOIN stocks st ON s.ticker = st.ticker
+               WHERE s.scan_date = COALESCE($1::date, (SELECT MAX(scan_date) FROM screener_signals))
+                 AND ($2::text IS NULL OR st.sector = $2)
+                 AND ($3::text IS NULL
+                      OR s.ticker ILIKE '%' || $3 || '%'
+                      OR st.name  ILIKE '%' || $3 || '%')
+               GROUP BY s.entry_status`,
+              [dateParam, sector, search],
+            );
+            statusCounts = countsResult.rows.reduce<Record<string, number>>((acc, row) => {
+              acc[row.status] = parseInt(row.count, 10);
+              return acc;
+            }, {});
+          } catch (countErr: any) {
+            console.warn('[Screener /latest] Status count notice:', countErr?.message);
+          }
+        }
       } catch (dbErr: any) {
         if (!dbErr?.message?.includes('Database offline')) {
           console.warn('[Screener /latest] Database notice:', dbErr?.message);
@@ -255,10 +286,25 @@ router.get(
 
         let filtered = [...baseSignals];
         if (sector) filtered = filtered.filter((s) => s.sector === sector);
-        if (status) filtered = filtered.filter((s) => s.entry_status === status);
         if (search) {
           const q = search.toLowerCase();
           filtered = filtered.filter((s) => s.ticker.toLowerCase().includes(q) || (s.name ? s.name.toLowerCase().includes(q) : false));
+        }
+
+        // Counts are computed before applying the status filter so every chip
+        // keeps its own total while date/sector/search stay applied.
+        statusCounts = filtered.reduce<Record<string, number>>((acc, s) => {
+          const key = s.entry_status ?? 'UNKNOWN';
+          acc[key] = (acc[key] ?? 0) + 1;
+          return acc;
+        }, {});
+
+        if (status) {
+          const actionable = ['IN_BUY_ZONE', 'PROFIT_RUN', 'TRAILING_WARNING'];
+          filtered =
+            status === 'ACTIONABLE'
+              ? filtered.filter((s) => actionable.includes(s.entry_status))
+              : filtered.filter((s) => s.entry_status === status);
         }
 
         // Apply sorting to signals
@@ -291,37 +337,79 @@ router.get(
         marketRegime = 'CAUTION_MARKET';
       }
 
+      // Latest daily close per ticker — display-only context that tells the user
+      // how stale the row is. Never used for entry/stop/status math.
+      const latestBarByTicker = new Map<string, { close: number; barDate: string }>();
+      if (dataSource === 'live' && signals.length > 0) {
+        try {
+          const tickers = signals.map((s) => s.ticker);
+          const barResult = await query<{ ticker: string; latest_bar_date: string; close: string }>(
+            `SELECT DISTINCT ON (ticker)
+               ticker,
+               to_char(trade_date, 'YYYY-MM-DD') AS latest_bar_date,
+               close
+             FROM stock_daily_bars
+             WHERE ticker = ANY($1::text[])
+             ORDER BY ticker, trade_date DESC`,
+            [tickers],
+          );
+          for (const row of barResult.rows) {
+            latestBarByTicker.set(row.ticker, {
+              close: Number(row.close),
+              barDate: row.latest_bar_date,
+            });
+          }
+        } catch (barErr: any) {
+          console.warn('[Screener /latest] Latest bar notice:', barErr?.message);
+        }
+      }
+
       // Normalize all signals so both close_price & current_price, status & entry_status are always present
-      const normalizedSignals = signals.map((s: any) => ({
-        ...s,
-        scan_date: toDateOnlyString(s.scan_date),
-        close_price: Number(s.close_price ?? s.current_price ?? s.weekly_close ?? 0),
-        current_price: Number(s.current_price ?? s.weekly_close ?? s.close_price ?? 0),
-        status: s.status ?? s.entry_status ?? 'IN_BUY_ZONE',
-        entry_status: s.entry_status ?? s.status ?? 'IN_BUY_ZONE',
-        sma_10w: s.sma_10w ? Number(s.sma_10w) : null,
-        base_tightness_pct: s.base_tightness_pct ? Number(s.base_tightness_pct) : null,
-        atr_14w: s.atr_14w ? Number(s.atr_14w) : null,
-        quality_score: s.quality_score !== undefined && s.quality_score !== null ? Number(s.quality_score) : 0,
-        quality_grade: s.quality_grade ?? 'B',
-        initial_breakout_score: s.initial_breakout_score !== undefined && s.initial_breakout_score !== null ? Number(s.initial_breakout_score) : null,
-        current_action_score: s.current_action_score !== undefined && s.current_action_score !== null ? Number(s.current_action_score) : null,
-        score_badge: s.score_badge ?? null,
-        score_breakdown: typeof s.score_breakdown === 'string' ? (() => { try { return JSON.parse(s.score_breakdown); } catch (_) { return null; } })() : (s.score_breakdown ?? null),
-        market_regime: s.market_regime ?? marketRegime,
-        recommended_shares: s.recommended_shares
-          ? Number(s.recommended_shares)
-          : (() => {
-              const currentP = Number(s.current_price || s.weekly_close || 1);
-              const stopP = Number(s.stop_loss_price || currentP * 0.92);
-              const riskPerShare = currentP - stopP;
-              const maxCapShares = Math.floor(2000 / Math.max(currentP, 0.01));
-              if (riskPerShare > 0) {
-                return Math.max(1, Math.min(Math.floor(100 / riskPerShare), maxCapShares));
-              }
-              return Math.max(1, maxCapShares);
-            })(),
-      }));
+      const normalizedSignals = signals.map((s: any) => {
+        const scanDay = toDateOnlyString(s.scan_date);
+        const weeklyClose = Number(s.weekly_close ?? s.current_price ?? s.close_price ?? 0);
+        const bar = latestBarByTicker.get(s.ticker);
+        const useBar = Boolean(bar && bar.barDate && scanDay && bar.barDate >= scanDay);
+        const latestPrice = useBar && bar ? bar.close : Number(s.current_price ?? weeklyClose);
+        const changeSinceScan =
+          useBar && weeklyClose > 0
+            ? ((latestPrice - weeklyClose) / weeklyClose) * 100
+            : 0;
+
+        return {
+          ...s,
+          scan_date: scanDay,
+          close_price: Number(s.close_price ?? s.current_price ?? s.weekly_close ?? 0),
+          current_price: Number(s.current_price ?? s.weekly_close ?? s.close_price ?? 0),
+          latest_price: latestPrice,
+          latest_bar_date: useBar && bar ? bar.barDate : scanDay || null,
+          change_since_scan_pct: Number.isFinite(changeSinceScan) ? changeSinceScan : null,
+          status: s.status ?? s.entry_status ?? 'IN_BUY_ZONE',
+          entry_status: s.entry_status ?? s.status ?? 'IN_BUY_ZONE',
+          sma_10w: s.sma_10w ? Number(s.sma_10w) : null,
+          base_tightness_pct: s.base_tightness_pct ? Number(s.base_tightness_pct) : null,
+          atr_14w: s.atr_14w ? Number(s.atr_14w) : null,
+          quality_score: s.quality_score !== undefined && s.quality_score !== null ? Number(s.quality_score) : 0,
+          quality_grade: s.quality_grade ?? 'B',
+          initial_breakout_score: s.initial_breakout_score !== undefined && s.initial_breakout_score !== null ? Number(s.initial_breakout_score) : null,
+          current_action_score: s.current_action_score !== undefined && s.current_action_score !== null ? Number(s.current_action_score) : null,
+          score_badge: s.score_badge ?? null,
+          score_breakdown: typeof s.score_breakdown === 'string' ? (() => { try { return JSON.parse(s.score_breakdown); } catch (_) { return null; } })() : (s.score_breakdown ?? null),
+          market_regime: s.market_regime ?? marketRegime,
+          recommended_shares: s.recommended_shares
+            ? Number(s.recommended_shares)
+            : (() => {
+                const currentP = Number(s.current_price || s.weekly_close || 1);
+                const stopP = Number(s.stop_loss_price || currentP * 0.92);
+                const riskPerShare = currentP - stopP;
+                const maxCapShares = Math.floor(2000 / Math.max(currentP, 0.01));
+                if (riskPerShare > 0) {
+                  return Math.max(1, Math.min(Math.floor(100 / riskPerShare), maxCapShares));
+                }
+                return Math.max(1, maxCapShares);
+              })(),
+        };
+      });
 
       const freshness = computeFreshness(scanDate);
       const responseData: ScreenerListData = {
@@ -335,6 +423,7 @@ router.get(
         page,
         limit,
         total_pages: Math.max(1, Math.ceil(total / limit)),
+        status_counts: statusCounts,
         signals: normalizedSignals,
       };
 

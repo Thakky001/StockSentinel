@@ -116,6 +116,14 @@ export interface ScreenerSignal {
   peak_gain_pct?: number | null;
   current_gain_pct?: number | null;
   earnings_warning?: string | null;
+
+  // Latest daily-bar price (may be newer than scan_date). Display only —
+  // never feed these into status/score/stop calculations.
+  latest_price?: number | null;
+  latest_bar_date?: string | null;
+  /** Percent change from the scan's weekly close to latest_price. */
+  change_since_scan_pct?: number | null;
+
   quality_score?: number | null;
   quality_grade?: string | null;
   initial_breakout_score?: number | null;
@@ -237,6 +245,8 @@ export interface ScreenerListData {
   page: number;
   limit: number;
   total_pages: number;
+  /** Counts per entry_status for the current date/sector/search filter. */
+  status_counts?: Record<string, number>;
   signals: ScreenerSignal[];
 }
 

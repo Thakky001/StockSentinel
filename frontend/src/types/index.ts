@@ -72,6 +72,13 @@ export interface ScreenerSignal {
   peak_gain_pct?: number | null;
   current_gain_pct?: number | null;
   earnings_warning?: string | null;
+
+  /** Latest daily close (may be newer than scan_date). Display only. */
+  latest_price?: number | null;
+  latest_bar_date?: string | null;
+  /** Percent change between scan weekly close and latest_price. */
+  change_since_scan_pct?: number | null;
+
   breakout_date?: string | null;
 }
 
@@ -128,6 +135,7 @@ export interface ScreenerLatestResponse {
   page: number;
   limit: number;
   total_pages: number;
+  status_counts?: Record<string, number>;
   signals: ScreenerSignal[];
 }
 
