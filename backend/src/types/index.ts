@@ -265,3 +265,69 @@ export interface StockSummaryData {
   /** 'live' from PostgreSQL, 'mock' when served from the demo fixture. */
   data_source: DataSource;
 }
+
+// ---------------------------------------------------------------------------
+// Paper Trade Tracker (derived from active_breakout_signals)
+// ---------------------------------------------------------------------------
+
+/** One tracked breakout position, open or already stopped out. */
+export interface TrackerPosition {
+  ticker: string;
+  name: string | null;
+  sector: string | null;
+  status: EntryStatus;
+  is_closed: boolean;
+  breakout_date: string;
+  entry_price: number;
+  initial_stop_loss: number;
+  active_stop_loss: number;
+  current_price: number;
+  /** Price used for P&L: exit price when closed, latest close when open. */
+  mark_price: number;
+  exit_date: string | null;
+  exit_price: number | null;
+  shares: number;
+  pnl_dollars: number;
+  pnl_pct: number;
+  risk_per_share: number;
+  r_multiple: number | null;
+  peak_gain_pct: number;
+  days_held: number;
+  quality_score: number | null;
+  quality_grade: string | null;
+  score_badge: string | null;
+}
+
+export interface TrackerHighlight {
+  ticker: string;
+  r_multiple: number | null;
+  pnl_dollars: number;
+  is_closed: boolean;
+}
+
+export interface TrackerSummary {
+  total: number;
+  open_count: number;
+  closed_count: number;
+  open_r: number;
+  realized_r: number;
+  total_r: number;
+  open_pnl: number;
+  realized_pnl: number;
+  total_pnl: number;
+  in_profit_count: number;
+  in_loss_count: number;
+  win_rate: number | null;
+  avg_win_r: number | null;
+  avg_loss_r: number | null;
+  profit_factor: number | null;
+  best: TrackerHighlight | null;
+  worst: TrackerHighlight | null;
+}
+
+export interface TrackerData {
+  as_of: string;
+  data_source: 'live' | 'empty';
+  summary: TrackerSummary;
+  positions: TrackerPosition[];
+}

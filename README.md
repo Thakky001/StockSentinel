@@ -51,6 +51,7 @@ StockSentinel เป็น Web Application และ Automated Batch Screener �
   ├── GET /api/screener/dates    (Historical scan dates)
   ├── GET /api/stock/:ticker/chart (Weekly OHLCV + SMA 30w for Lightweight Charts)
   ├── GET /api/stock/:ticker/summary (Company info, latest signal, daily bar)
+  ├── GET /api/tracker/positions  (Per-position paper P&L, R multiple, stop-out history)
   ├── POST /api/screener/trigger (Child process runner with execution lock)
   └── POST /api/notifications/telegram-test (Telegram bot test)
           │
@@ -59,6 +60,7 @@ StockSentinel เป็น Web Application และ Automated Batch Screener �
   ├── Market Regime Alert Banners (BEAR_MARKET warning, CAUTION_MARKET, BULL_MARKET)
   ├── Position Sizing & Risk Management Toolbar (Account Size, Risk %, Budget)
   ├── Screener Table with 6 status badges, Base Tightness, ATR, Shares, Earnings alerts
+  ├── Paper Trade Tracker (per-position $/R P&L, open vs stopped-out, best/worst)
   ├── TradingView Lightweight Charts Modal (Weekly bars, SMA 30w, Volume, Entry & Stop lines)
   ├── LocalStorage Watchlist Drawer
   └── Real-Time Position Sizing & Risk Calculator Modal (🧮)
@@ -161,6 +163,9 @@ curl http://localhost:3001/health/detail
 - **Status chips พร้อมจำนวน**: แท็บสถานะแสดงจำนวนหุ้นแต่ละสถานะ (`status_counts`) และมี preset **"เฉพาะที่ใช้งานได้"** (`status=ACTIONABLE`) = `IN_BUY_ZONE + PROFIT_RUN + TRAILING_WARNING` เพื่อซ่อนหุ้นที่หลุด stop หรืออยู่ไกลโซนซื้อ
 - **Sticky header + mobile cards**: หัวตารางตรึงขณะเลื่อน และบนหน้าจอเล็ก (< 768px) ตารางจะเปลี่ยนเป็นการ์ดต่อหุ้นพร้อมข้อมูลสำคัญ + ปุ่มกราฟ/คำนวณไม้
 - **ระยะห่างจาก Stop**: แสดง % ระยะจากราคาล่าสุดถึงจุดตัดขาดทุน และเตือน "ต่ำกว่า stop" ถ้าราคาหลุดแล้ว
+- **หน้าพอร์ต/เทรด (Paper Tracker)**: แท็บ 💼 ใน navbar แสดงกำไร/ขาดทุนรายไม้ของทุก signal — entry, ราคาที่ใช้คิด, stop, จำนวนหุ้น, กำไร/ขาดทุนเป็น $ และ %, R multiple, peak gain, วันถือ และวันที่ออกเมื่อหลุด stop พร้อมสรุปรวม (open/closed R, win rate, profit factor, best/worst)
+  - `R = (ราคาที่ใช้คิด − entry) ÷ (entry − initial stop)`; ไม้ที่ปิดแล้วใช้ราคาปิดสัปดาห์แรกที่หลุด stop (อาจเกิน −1R ถ้า gap)
+  - เป็น **paper tracking** จาก signal ไม่ใช่พอร์ตจริง และยังไม่หักค่าคอมมิชชัน/ภาษี
 
 ---
 

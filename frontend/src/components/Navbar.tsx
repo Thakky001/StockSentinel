@@ -19,6 +19,8 @@ interface NavbarProps {
   watchlistCount: number;
   onWatchlistOpen: () => void;
   onCalculatorOpen: () => void;
+  activeView: 'screener' | 'tracker';
+  onViewChange: (view: 'screener' | 'tracker') => void;
 }
 
 const Navbar: React.FC<NavbarProps> = ({
@@ -27,6 +29,8 @@ const Navbar: React.FC<NavbarProps> = ({
   watchlistCount,
   onWatchlistOpen,
   onCalculatorOpen,
+  activeView,
+  onViewChange,
 }) => {
   const [dates, setDates] = useState<string[]>([]);
   const [datesError, setDatesError] = useState<string | null>(null);
@@ -59,32 +63,62 @@ const Navbar: React.FC<NavbarProps> = ({
         {/* Divider */}
         <div className="h-6 w-px bg-slate-700 hidden sm:block" />
 
-        {/* Scan date selector */}
-        <div className="flex items-center gap-2">
-          <label htmlFor="scan-date" className="text-xs text-slate-400 hidden md:block">
-            วันที่สแกน
-          </label>
-          {datesError ? (
-            <span className="text-xs text-rose-400">{datesError}</span>
-          ) : (
-            <select
-              id="scan-date"
-              value={selectedDate}
-              onChange={(e) => onDateChange(e.target.value)}
-              className="bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent min-w-[120px]"
-            >
-              <option value="">รอบล่าสุด</option>
-              {(Array.isArray(dates) ? dates : []).map((d) => {
-                const dateOnly = d.includes('T') ? d.split('T')[0] : d;
-                return (
-                  <option key={dateOnly} value={dateOnly}>
-                    {dateOnly}
-                  </option>
-                );
-              })}
-            </select>
-          )}
+        {/* Main views */}
+        <div className="inline-flex items-center rounded-lg border border-slate-700/80 bg-slate-800/70 p-0.5 text-xs sm:text-sm">
+          <button
+            onClick={() => onViewChange('screener')}
+            className={`px-2.5 sm:px-3 py-1.5 rounded-md font-medium transition-colors ${
+              activeView === 'screener'
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title="ตารางสัญญาณสแกนหุ้น"
+          >
+            <span>📊</span>
+            <span className="hidden sm:inline ml-1.5">สแกนหุ้น</span>
+          </button>
+          <button
+            onClick={() => onViewChange('tracker')}
+            className={`px-2.5 sm:px-3 py-1.5 rounded-md font-medium transition-colors ${
+              activeView === 'tracker'
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title="กำไร/ขาดทุนรายไม้ของทุก signal"
+          >
+            <span>💼</span>
+            <span className="hidden sm:inline ml-1.5">พอร์ต/เทรด</span>
+          </button>
         </div>
+
+        {/* Scan date selector (screener view only) */}
+        {activeView === 'screener' && (
+          <div className="flex items-center gap-2">
+            <label htmlFor="scan-date" className="text-xs text-slate-400 hidden md:block">
+              วันที่สแกน
+            </label>
+            {datesError ? (
+              <span className="text-xs text-rose-400">{datesError}</span>
+            ) : (
+              <select
+                id="scan-date"
+                value={selectedDate}
+                onChange={(e) => onDateChange(e.target.value)}
+                className="bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent min-w-[120px]"
+              >
+                <option value="">รอบล่าสุด</option>
+                {(Array.isArray(dates) ? dates : []).map((d) => {
+                  const dateOnly = d.includes('T') ? d.split('T')[0] : d;
+                  return (
+                    <option key={dateOnly} value={dateOnly}>
+                      {dateOnly}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+          </div>
+        )}
 
         {/* Spacer */}
         <div className="flex-1" />

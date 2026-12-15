@@ -12,12 +12,16 @@ import Pagination from './components/Pagination.tsx';
 import ChartModal from './components/ChartModal.tsx';
 import WatchlistDrawer from './components/WatchlistDrawer.tsx';
 import PositionCalculator from './components/PositionCalculator.tsx';
+import TrackerPage from './components/TrackerPage.tsx';
 import { useScreenerData } from './hooks/useScreener.ts';
 import { useWatchlist } from './hooks/useWatchlist.ts';
 import { formatDateLabel } from './utils/dateFormat.ts';
 import type { ScreenerSignal, ScreenerFilters } from './types/index.ts';
 
 const App: React.FC = () => {
+  // Main view: screener table vs. paper-trade tracker
+  const [activeView, setActiveView] = useState<'screener' | 'tracker'>('screener');
+
   // Navigation & Scan Date State
   const [selectedDate, setSelectedDate] = useState<string>('');
 
@@ -191,10 +195,16 @@ const App: React.FC = () => {
           setCalcInitialStop(92);
           setShowCalculator(true);
         }}
+        activeView={activeView}
+        onViewChange={setActiveView}
       />
 
       {/* Main Content Area */}
       <main className="flex-1 container mx-auto px-4 py-6 max-w-7xl">
+        {activeView === 'tracker' ? (
+          <TrackerPage onOpenChart={(t) => setChartTicker(t)} />
+        ) : (
+          <>
         {/* Dashboard Header Title & Subtitle */}
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
           <div>
@@ -471,6 +481,8 @@ const App: React.FC = () => {
             limit={limit}
             onPageChange={handlePageChange}
           />
+        )}
+          </>
         )}
       </main>
 

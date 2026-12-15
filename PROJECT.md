@@ -159,6 +159,10 @@ Every feature from the original request and survey is assigned to a milestone:
   - Response: `{ success: true, data: { ticker: string, company_name: string, candlesticks: { time: string, open: number, high: number, low: number, close: number }[], sma30: { time: string, value: number }[], volume: { time: string, value: number, color: string }[], metrics: { entry_price: number, max_buy_price: number, stop_loss_price: number, status: string, close_price: number } } }`
 - `GET /api/stock/:ticker/summary`:
   - Response: `{ success: true, data: { ticker: string, name: string, sector: string, industry: string, market_cap: number, exchange: string, latest_signal: ScreenerSignal, latest_daily_bar: DailyBar, data_source: 'live' | 'mock' } }`
+- `GET /api/tracker/positions`:
+  - Query (optional): `status=all|open|closed`, `sector`, `search`, `sort_by` (`r_multiple`, `pnl_dollars`, `pnl_pct`, `days_held`, `peak_gain_pct`, `breakout_date`, `ticker`, `entry_price`), `order=asc|desc`
+  - Response: `{ success: true, data: { as_of: string, data_source: 'live' | 'empty', summary: { total, open_count, closed_count, open_r, realized_r, total_r, open_pnl, realized_pnl, total_pnl, in_profit_count, in_loss_count, win_rate, avg_win_r, avg_loss_r, profit_factor, best, worst }, positions: TrackerPosition[] } }`
+  - Each position is derived from `active_breakout_signals`: `r_multiple = (mark_price − entry_price) ÷ (entry_price − initial_stop_loss)`. Open rows mark to the latest scan close; `STOPPED_OUT` rows use the weekly close of the first scan where the status became `STOPPED_OUT` (so a gap can produce worse than −1R). This is paper tracking, not a brokerage ledger.
 - `GET /health/detail`:
   - Response: `{ status: 'ok' | 'stale' | 'degraded', timestamp: string, database: { connected: boolean, latency_ms: number | null, error: string | null }, latest_scan: { scan_date: string, scan_age_days: number, is_stale: boolean, stale_after_days: number, signals: number } | null }`
   - Returns HTTP 503 when PostgreSQL is unreachable; `status: 'stale'` (HTTP 200) means the DB works but the newest scan is older than 9 days.

@@ -15,7 +15,18 @@ interface StatusBadgeProps {
   status: ScreenerSignal['status'];
   /** Optional override for compact display */
   compact?: boolean;
+  /** Use short Thai labels (for dense tables) */
+  short?: boolean;
 }
+
+const SHORT_LABELS: Record<string, string> = {
+  IN_BUY_ZONE: '🟢 โซนซื้อ',
+  EXTENDED: '🟡 เกินโซน',
+  PROFIT_RUN: '🔵 รันเทรนด์',
+  TRAILING_WARNING: '🟠 ล็อกกำไร',
+  BELOW_ENTRY: '⚪ รอเบรก',
+  STOPPED_OUT: '🔴 หลุด stop',
+};
 
 const STATUS_CONFIG: Record<
   string,
@@ -53,17 +64,18 @@ const STATUS_CONFIG: Record<
   },
 };
 
-const StatusBadge: React.FC<StatusBadgeProps> = ({ status, compact = false }) => {
+const StatusBadge: React.FC<StatusBadgeProps> = ({ status, compact = false, short = false }) => {
   const config = STATUS_CONFIG[status] ?? {
     label: status,
     className: 'bg-slate-500/15 text-slate-400 border border-slate-500/30',
   };
+  const label = short ? SHORT_LABELS[status] ?? config.label : config.label;
 
   return (
     <span
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${config.className} ${compact ? 'text-[10px]' : ''}`}
     >
-      {config.label}
+      {label}
     </span>
   );
 };

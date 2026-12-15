@@ -18,6 +18,7 @@ import fs from 'fs';
 import screenerRouter from './routes/screener';
 import stockRouter from './routes/stock';
 import notificationsRouter from './routes/notifications';
+import trackerRouter from './routes/tracker';
 import { query } from './db/pool';
 import { computeFreshness } from './utils/freshness';
 
@@ -122,6 +123,7 @@ app.get('/health/detail', async (_req: Request, res: Response) => {
 app.use('/api/screener', screenerRouter);
 app.use('/api/stock', stockRouter);
 app.use('/api/notifications', notificationsRouter);
+app.use('/api/tracker', trackerRouter);
 
 // ---------------------------------------------------------------------------
 // Static Frontend Serving (Production / Docker / Render)

@@ -9,6 +9,8 @@ import type {
   ScanJob,
   ChartData,
   ScreenerFilters,
+  TrackerData,
+  TrackerFilters,
 } from '../types/index.ts';
 
 // ---------------------------------------------------------------------------
@@ -63,6 +65,28 @@ export async function triggerScreener(): Promise<{ job_id: number; status: strin
   return apiFetch<{ job_id: number; status: string; message: string }>('/screener/trigger', {
     method: 'POST',
   });
+}
+
+// ---------------------------------------------------------------------------
+// Paper trade tracker endpoints
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetch per-position P&L for every tracked breakout.
+ * Maps to: GET /api/tracker/positions
+ */
+export async function fetchTrackerPositions(
+  params: TrackerFilters = {},
+): Promise<TrackerData> {
+  const query = new URLSearchParams();
+  if (params.status) query.set('status', params.status);
+  if (params.sector) query.set('sector', params.sector);
+  if (params.search) query.set('search', params.search);
+  if (params.sort_by) query.set('sort_by', params.sort_by);
+  if (params.order) query.set('order', params.order);
+
+  const qs = query.toString();
+  return apiFetch<TrackerData>(`/tracker/positions${qs ? `?${qs}` : ''}`);
 }
 
 // ---------------------------------------------------------------------------
