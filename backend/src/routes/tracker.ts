@@ -41,6 +41,8 @@ interface RawTrackerRow {
   score_badge: string | null;
   exit_date: string | null;
   exit_price: string | null;
+  exit_stop: string | null;
+  exit_sma30: string | null;
 }
 
 const round = (value: number, digits = 2): number => {
@@ -141,11 +143,14 @@ router.get(
            a.quality_grade,
            a.score_badge,
            to_char(exit.scan_date, 'YYYY-MM-DD') AS exit_date,
-           exit.exit_price
+           exit.exit_price,
+           exit.exit_stop,
+           exit.exit_sma30
          FROM active_breakout_signals a
          LEFT JOIN stocks st ON st.ticker = a.symbol
          LEFT JOIN LATERAL (
-           SELECT s.scan_date, s.weekly_close AS exit_price
+           SELECT s.scan_date, s.weekly_close AS exit_price,
+                  s.active_stop_loss AS exit_stop, s.sma_30w AS exit_sma30
            FROM screener_signals s
            WHERE s.ticker = a.symbol
              AND s.scan_date >= a.breakout_date
@@ -161,8 +166,17 @@ router.get(
         const initialStop = Number(row.initial_stop_loss);
         const activeStop = Number(row.active_stop_loss);
         const currentPrice = Number(row.current_price);
-        const isClosed = row.status === 'STOPPED_OUT';
+        // A stop-out is a trade event, not a snapshot: once a weekly close
+        // breaks the stop (or the 30w trend), the trade is closed even if the
+        // price later recovers and the screener re-classifies the row.
+        const isClosed = row.exit_date != null;
         const exitPrice = isClosed ? Number(row.exit_price ?? currentPrice) : null;
+        const exitStop = row.exit_stop != null ? Number(row.exit_stop) : activeStop;
+        const exitReason = isClosed
+          ? (exitPrice as number) < exitStop
+            ? 'STOP_LOSS'
+            : 'TREND_BREAK'
+          : null;
         const markPrice = isClosed ? (exitPrice as number) : currentPrice;
         const riskPerShare = entry - initialStop;
 
@@ -183,7 +197,8 @@ router.get(
           ticker: row.symbol,
           name: row.name,
           sector: row.sector,
-          status: row.status,
+          status: isClosed ? 'STOPPED_OUT' : row.status,
+          current_status: row.status,
           is_closed: isClosed,
           breakout_date: row.breakout_date,
           entry_price: round(entry, 4),
@@ -193,6 +208,7 @@ router.get(
           mark_price: round(markPrice, 4),
           exit_date: isClosed ? row.exit_date : null,
           exit_price: exitPrice != null ? round(exitPrice, 4) : null,
+          exit_reason: exitReason,
           shares,
           pnl_dollars: round(pnlDollars),
           pnl_pct: entry > 0 ? round((pnlPerShare / entry) * 100) : 0,

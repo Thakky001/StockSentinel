@@ -80,6 +80,24 @@ Window: **2025-11-28 → 2026-10-23** (the 57-week warmup consumes most of the
 Reproduce the table with the two commands above; the numbers are stable for the
 committed parquet cache.
 
+### Live tracker: why the closed win rate looks like 0%
+
+The paper tracker (`GET /api/tracker/positions`) closes a trade only when a
+weekly close breaks the active stop or the 30-week SMA. There is no profit
+target, and `TRAILING_WARNING` (peak ≥ 20% and close below the 10-week SMA) is a
+warning, not an exit. In the short live window (2026-10-16 → 2026-12-11) that
+means nearly every closed trade is a loss while the open winners carry the P&L:
+43 closed at −52.7 R, 80 open at +52.4 R. This is the same trend-following
+design that produced the 36% win rate over 11 months above; the difference is
+time, not a different rule.
+
+The tracker treats the **first** stop-out as final. Before that fix, 11 names
+that had already been stopped out recovered and were re-classified as open,
+which flattered total R from −0.3 R to +11.9 R. A profit-taking rule (for
+example, exiting on a close below the 10-week SMA after a +20% peak, or scaling
+out part of the position) is **not implemented**; validate any change with
+`backtest.py` before trusting it.
+
 ---
 
 ## Forward test

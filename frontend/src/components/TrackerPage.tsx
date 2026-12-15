@@ -31,6 +31,9 @@ const formatMoney = (value: number): string => {
 
 const formatPct = (value: number): string => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
 
+const exitReasonLabel = (reason: 'STOP_LOSS' | 'TREND_BREAK' | null): string =>
+  reason === 'TREND_BREAK' ? 'หลุด SMA 30w' : reason === 'STOP_LOSS' ? 'หลุด stop' : '';
+
 const rTone = (value: number | null): string => {
   if (value == null) return 'text-slate-400';
   if (value > 0) return 'text-emerald-400';
@@ -171,7 +174,9 @@ const TrackerPage: React.FC<TrackerPageProps> = ({ onOpenChart }) => {
       <div className="mb-5 bg-slate-800/60 border border-slate-700/70 rounded-xl p-3 text-[11px] sm:text-xs text-slate-400 leading-relaxed">
         <b className="text-slate-300">วิธีอ่าน:</b> 1 ไม้ = จำนวนหุ้นตาม risk 1% ของพอร์ต $10,000 ·
         <b className="text-slate-300"> R</b> = (ราคาที่ใช้คิด − entry) ÷ (entry − initial stop) ·
-        <b className="text-slate-300"> ไม้ที่ปิดแล้ว</b> = ราคาปิดสัปดาห์แรกที่หลุด stop (ไม่ใช่ราคา stop เป๊ะ เพราะอาจ gap) ·
+        <b className="text-slate-300"> ไม้ที่ปิดแล้ว</b> = ราคาปิดสัปดาห์แรกที่หลุด stop หรือหลุด SMA 30 สัปดาห์ (ไม่ใช่ราคา stop เป๊ะ เพราะอาจ gap) ·
+        ปิดแล้วจะนับเป็นปิดตลอดไป แม้ราคาจะฟื้นกลับมา (สถานะสแกนล่าสุดอาจต่างจากสถานะเทรด) ·
+        <b className="text-amber-300">ระบบยังไม่มีเป้าขายทำกำไร</b> — ไม้จะปิดเมื่อหลุด stop หรือหลุด SMA 30w เท่านั้น (TRAILING_WARNING เป็นเพียงคำเตือน) ·
         ตัวเลขทั้งหมดเป็น <b className="text-amber-300">paper tracking</b> จาก signal ไม่ใช่พอร์ตจริง และยังไม่หักค่าคอมมิชชัน/ภาษี
       </div>
 
@@ -191,7 +196,7 @@ const TrackerPage: React.FC<TrackerPageProps> = ({ onOpenChart }) => {
         </div>
 
         <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4">
-          <div className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">ปิดแล้ว (หลุด stop)</div>
+          <div className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">ปิดแล้ว (เคยหลุด stop)</div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-slate-100">{summary.closed_count}</span>
             <span className="text-xs text-slate-400">ไม้</span>
@@ -392,6 +397,12 @@ const TrackerPage: React.FC<TrackerPageProps> = ({ onOpenChart }) => {
                   <div className="font-mono">
                     entry ${p.entry_price.toFixed(2)} → ${p.mark_price.toFixed(2)}
                   </div>
+                  {p.is_closed && (
+                    <div className="text-amber-400/90">{exitReasonLabel(p.exit_reason)}</div>
+                  )}
+                  {p.is_closed && p.current_status !== 'STOPPED_OUT' && (
+                    <div className="text-slate-500">ตอนนี้ ${p.current_price.toFixed(2)} (ฟื้นแล้ว)</div>
+                  )}
                 </div>
               </div>
 
@@ -459,7 +470,14 @@ const PositionRow: React.FC<{ p: TrackerPosition; onOpenChart: (ticker: string) 
         <div className="text-[10px] text-slate-500">
           {p.is_closed ? `ออก ${formatDateLabel(p.exit_date)}` : 'ล่าสุด'} · {p.days_held} วัน
         </div>
-        <div className="text-[10px] text-slate-500">peak +{p.peak_gain_pct.toFixed(1)}%</div>
+        {p.is_closed ? (
+          <div className="text-[10px] text-amber-400/90">{exitReasonLabel(p.exit_reason)}</div>
+        ) : (
+          <div className="text-[10px] text-slate-500">peak +{p.peak_gain_pct.toFixed(1)}%</div>
+        )}
+        {p.is_closed && p.current_status !== 'STOPPED_OUT' && (
+          <div className="text-[10px] text-slate-500">ตอนนี้ ${p.current_price.toFixed(2)} (ฟื้นแล้ว)</div>
+        )}
       </td>
       <td className="py-2.5 px-3 text-right font-mono text-xs border-b border-slate-700/40 whitespace-nowrap">
         <div className="text-rose-400">${p.active_stop_loss.toFixed(2)}</div>

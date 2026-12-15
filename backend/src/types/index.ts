@@ -275,7 +275,10 @@ export interface TrackerPosition {
   ticker: string;
   name: string | null;
   sector: string | null;
+  /** Trade status: STOPPED_OUT once the trade has been closed, even if the price later recovers. */
   status: EntryStatus;
+  /** Latest screener status, which can differ from `status` after a recovered stop-out. */
+  current_status: EntryStatus;
   is_closed: boolean;
   breakout_date: string;
   entry_price: number;
@@ -286,6 +289,8 @@ export interface TrackerPosition {
   mark_price: number;
   exit_date: string | null;
   exit_price: number | null;
+  /** Why the trade closed: stop-loss or 30-week trend break. */
+  exit_reason: 'STOP_LOSS' | 'TREND_BREAK' | null;
   shares: number;
   pnl_dollars: number;
   pnl_pct: number;

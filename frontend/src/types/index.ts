@@ -181,6 +181,7 @@ export interface TrackerPosition {
   name: string | null;
   sector: string | null;
   status: StatusType;
+  current_status: StatusType;
   is_closed: boolean;
   breakout_date: string;
   entry_price: number;
@@ -190,6 +191,7 @@ export interface TrackerPosition {
   mark_price: number;
   exit_date: string | null;
   exit_price: number | null;
+  exit_reason: 'STOP_LOSS' | 'TREND_BREAK' | null;
   shares: number;
   pnl_dollars: number;
   pnl_pct: number;
